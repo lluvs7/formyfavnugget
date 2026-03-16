@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hangman: The Peace Treaty 📜🕊️</title>
+    <style>
+        :root {
+            --primary: #ff416c; /* The sweet 'sorry' red */
+            --bg: #1a1a1a;
+            --text: #ffffff;
+            --button-bg: #333;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Courier New', Courier, monospace; /* Classic terminal font */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            text-align: center;
+        }
+
+        /* 🖼️ THE SAD FACE EMOJI DIV (Drawn piece-by-piece) */
+        #hangman-display {
+            font-size: 8rem; /* Big emoji */
+            line-height: 1;
+            margin-bottom: 20px;
+            width: 150px;
+            height: 150px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        .sad-element { opacity: 0; transition: opacity 0.5s ease-in-out; position: absolute; }
+
+        /* Each wrong guess reveals one piece */
+        .show { opacity: 1; }
+
+        /* The hidden phrase display (Underscores) */
+        #word-display {
+            font-size: 2rem;
+            letter-spacing: 0.5rem;
+            margin-bottom: 30px;
+        }
+
+        #wrong-letters-display {
+            color: #ffb7b7;
+            font-size: 1.1rem;
+            margin-bottom: 10px;
+        }
+
+        /* The Keyboard (He clicks these to guess) */
+        #keyboard {
+            display: grid;
+            grid-template-columns: repeat(13, 1fr);
+            gap: 5px;
+            max-width: 600px;
+        }
+
+        button {
+            background: var(--button-bg);
+            color: var(--text);
+            border: 2px solid #555;
+            padding: 10px;
+            font-family: inherit;
+            font-size: 1.2rem;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: all 0.2s;
+        }
+
+        button:hover:not(:disabled) { background-color: #555; border-color: #777; }
+        button:disabled { opacity: 0.3; cursor: not-allowed; }
+        .correct-btn { border-color: #00ff00; }
+        .wrong-btn { border-color: var(--primary); }
+
+        #final-message { display: none; font-size: 1.3rem; color: #ffb7b7; margin-top: 20px;}
+        #reset-btn { display: none; margin-top: 10px; padding: 10px 20px; background-color: var(--primary); color: white; border: none; cursor: pointer;}
+    </style>
+</head>
+<body>
+
+    <h1>Peace Treaty Protocol</h1>
+    <p>Guess the phrase! Every wrong guess makes the Sad Face SAD-ER... 🍗😔✨</p>
+
+    <div id="hangman-display">
+        <span id="sad-outline" class="sad-element">⚪</span> <span id="sad-eyes" class="sad-element">👀</span>    <span id="sad-frown" class="sad-element">☹️</span>    <span id="sad-tear" class="sad-element">💧</span>    <span id="sad-tear2" class="sad-element">💧💧</span><span id="sad-ex" class="sad-element">❌</span>        </div>
+
+    <div id="word-display">_ _ _ _ _ _ _ _</div>
+    
+    <div id="wrong-letters-display">Wrong guesses: <span id="wrong-letters-list">None</span></div>
+
+    <div id="keyboard"></div>
+
+    <p id="final-message"></p>
+    <button id="reset-btn" onclick="startGame()">Try Again?</button>
+
+    <script>
+        // *** CONFIGURATION ***
+        // Choose your apology phrase (keep it short/medium, NO punctuation!)
+        const secretPhrase = "I AM SORRY NUGGET".toUpperCase(); 
+        const maxMistakes = 6; // Matching our 6 sad face parts
+
+        // *** GAME STATE variables ***
+        let guessedLetters = [];
+        let wrongLetters = [];
+        let mistakeCount = 0;
+
+        // *** ELEMENT REFERENCES ***
+        const wordDisplay = document.getElementById('word-display');
+        const keyboardDiv = document.getElementById('keyboard');
+        const finalMessage = document.getElementById('final-message');
+        const resetButton = document.getElementById('reset-btn');
+        const sadElements = [
+            'sad-outline', 'sad-eyes', 'sad-frown', 'sad-tear', 'sad-tear2', 'sad-ex'
+        ];
+
+        // 1. Setup the game
+        function startGame() {
+            // Reset variables
+            guessedLetters = [];
+            wrongLetters = [];
+            mistakeCount = 0;
+            finalMessage.style.display = 'none';
+            resetButton.style.display = 'none';
+            document.getElementById('wrong-letters-list').textContent = "None";
+
+            // Hide all sad face elements
+            sadElements.forEach(id => document.getElementById(id).classList.remove('show'));
+
+            // Clear and create the keyboard
+            keyboardDiv.innerHTML = '';
+            for (let i = 65; i <= 90; i++) {
+                const charCode = String.fromCharCode(i);
+                const btn = document.createElement('button');
+                btn.textContent = charCode;
+                btn.id = `btn-${charCode}`;
+                btn.addEventListener('click', () => handleGuess(charCode));
+                keyboardDiv.appendChild(btn);
+            }
+
+            renderWord();
+        }
+
+        // 2. Render the word display (e.g., _ _ _ A M _ _ _ R _ _)
+        function renderWord() {
+            let displayString = '';
+            for (let i = 0; i < secretPhrase.length; i++) {
+                const char = secretPhrase[i];
+                if (char === ' ') {
+                    displayString += '  '; // Extra space for separate words
+                } else if (guessedLetters.includes(char)) {
+                    displayString += char + ' ';
+                } else {
+                    displayString += '_ ';
+                }
+            }
+            wordDisplay.textContent = displayString.trim();
+
+            checkWin();
+        }
+
+        // 3. Handle a user's guess (from button click)
+        function handleGuess(letter) {
+            guessedLetters.push(letter);
+            const button = document.getElementById(`btn-${letter}`);
+            button.disabled = true;
+
+            if (secretPhrase.includes(letter)) {
+                // Correct guess!
+                button.classList.add('correct-btn');
+                renderWord();
+            } else {
+                // Wrong guess...
+                wrongLetters.push(letter);
+                button.classList.add('wrong-btn');
+                handleMistake();
+            }
+        }
+
+        // 4. Update Sad Face when a mistake is made
+        function handleMistake() {
+            mistakeCount++;
+            document.getElementById('wrong-letters-list').textContent = wrongLetters.join(', ');
+
+            // Reveal the NEXT element in the sad face array
+            if (mistakeCount <= maxMistakes) {
+                const elementId = sadElements[mistakeCount - 1]; // Array is 0-indexed
+                document.getElementById(elementId).classList.add('show');
+            }
+
+            checkLoss();
+        }
+
+        // 5. Check if they won
+        function checkWin() {
+            // Check if every non-space character in the secretPhrase is in guessedLetters
+            const allCharsGuessed = secretPhrase.replace(/\s/g, '').split('').every(char => guessedLetters.includes(char));
+            
+            if (allCharsGuessed) {
+                keyboardDiv.innerHTML = ''; // Hide keyboard
+                finalMessage.innerHTML = "🕊️ TREATY SIGNED! Peace Protocol Initiated. 🍗😋✨<br>(Jackpot! We're good?)";
+                finalMessage.style.display = 'block';
+                // (Optionally add a win effect like confetti if you learn how later!)
+            }
+        }
+
+        // 6. Check if they lost
+        function checkLoss() {
+            if (mistakeCount >= maxMistakes) {
+                keyboardDiv.innerHTML = ''; // Hide keyboard
+                wordDisplay.textContent = secretPhrase; // Show the full word
+                finalMessage.innerHTML = "☠️ Connection Terminated.<br>The Sad Face is absolute. Look at what you did! 💧😔<br>You lose the treaty. Do we have to start fighting again??";
+                finalMessage.style.display = 'block';
+                resetButton.style.display = 'inline-block';
+            }
+        }
+
+        // Start the game immediately
+        startGame();
+
+    </script>
+</body>
+</html>
